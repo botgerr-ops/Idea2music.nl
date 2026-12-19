@@ -1,4 +1,5 @@
 import {CONSENT_VERSION, CONSENT, DELIVERY, fields, priceAt, euro, validateOrder} from '../../lib/order-rules.js';
+import {googleReviewDetails} from '../../lib/customer-reviews.js';
 import {maybeInvoicePaid} from '../../lib/ebookhouden.js';
 
 const json = (data, status=200) => Response.json(data,{status,headers:{'Cache-Control':'no-store','X-Content-Type-Options':'nosniff','Referrer-Policy':'no-referrer'}});
@@ -152,11 +153,19 @@ export async function onRequest({request,env,params}) {
   if(request.method==='POST'&&path!=='webhook'&&request.headers.get('Origin')!==site(env)) throw fail(403,'Open het formulier via de website.');
   if(path==='checkout'&&request.method==='POST') return await checkout(request,env);
   if(path==='cancel'&&request.method==='POST') return await cancel(request,env);
+  if(path==='google-review'&&request.method==='POST') {
+   await limited(request,env,'google-review',15);
+   const id=new URL(request.url).searchParams.get('id');
+   const row=await authorize(request,env,id,access(request));
+   const details=googleReviewDetails(row,env,new URL(request.url).origin);
+   if(!details) throw fail(404,'Een reviewuitnodiging is niet beschikbaar voor deze bestelling.');
+   return json(details);
+  }
   if(path==='status'&&request.method==='GET') {
    await limited(request,env,'status',45);
    let row=await authorize(request,env,new URL(request.url).searchParams.get('id'),access(request));
    if(row.payment_id) row=await syncPayment(env,row,await mollie(env,`payments/${row.payment_id}`));
-   return json({orderId:row.id,status:row.payment_status,amountCents:row.amount_cents,testMode:env.MOLLIE_API_KEY.startsWith('test_'),cancellationRequested:!!row.cancellation_requested_at});
+   return json({orderId:row.id,status:row.payment_status,amountCents:row.amount_cents,testMode:env.MOLLIE_API_KEY.startsWith('test_'),cancellationRequested:!!row.cancellation_requested_at,googleReviewAvailable:!!googleReviewDetails(row,env,new URL(request.url).origin)});
   }
   if(path==='webhook'&&request.method==='POST') {
    const text=await request.text();if(text.length>300)throw fail(400,'Ongeldig bericht.');

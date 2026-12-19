@@ -12,9 +12,13 @@
 
 /bestelling.html
   X-Robots-Tag: noindex
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://apis.google.com https://www.gstatic.com https://connect.facebook.net https://static.cloudflareinsights.com/beacon.min.js https://tracker.metricool.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://tracker.metricool.com; connect-src 'self' https://www.google.com https://apis.google.com https://www.googleapis.com https://www.facebook.com https://connect.facebook.net https://cloudflareinsights.com https://tracker.metricool.com; frame-src https://www.facebook.com https://www.google.com https://apis.google.com https://content.googleapis.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
 
 /bestelling
   X-Robots-Tag: noindex
+  ! Content-Security-Policy
+  Content-Security-Policy: default-src 'self'; script-src 'self' https://apis.google.com https://www.gstatic.com https://connect.facebook.net https://static.cloudflareinsights.com/beacon.min.js https://tracker.metricool.com; style-src 'self' 'unsafe-inline'; img-src 'self' data: https://www.facebook.com https://tracker.metricool.com; connect-src 'self' https://www.google.com https://apis.google.com https://www.googleapis.com https://www.facebook.com https://connect.facebook.net https://cloudflareinsights.com https://tracker.metricool.com; frame-src https://www.facebook.com https://www.google.com https://apis.google.com https://content.googleapis.com; frame-ancestors 'none'; base-uri 'self'; form-action 'self'
 
 /annuleren.html
   X-Robots-Tag: noindex

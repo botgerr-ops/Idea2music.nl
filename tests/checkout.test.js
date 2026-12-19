@@ -23,7 +23,7 @@ function setup(){
  const call=async(path,{method='GET',body,origin='https://www.idea2music.nl',token=identity.token}={})=>{
   const headers={Origin:origin,Authorization:`Bearer ${token}`,'CF-Connecting-IP':'192.0.2.1'};
   let content;if(path==='webhook'){content=body;headers['Content-Type']='application/x-www-form-urlencoded';}else if(body){content=JSON.stringify(body);headers['Content-Type']='application/json';}
-  return onRequest({request:new Request(`https://www.idea2music.nl/api/${path}${path==='status'?`?id=${identity.orderId}`:''}`,{method,headers,body:content}),env,params:{path:[path]}});
+  return onRequest({request:new Request(`https://www.idea2music.nl/api/${path}${['status','google-review'].includes(path)?`?id=${identity.orderId}`:''}`,{method,headers,body:content}),env,params:{path:[path]}});
  };
  const start=()=>call('checkout',{method:'POST',body:{...identity,amountCents:priceAt(),answers}});
  return{db,env,call,start,identity,payments,get created(){return created;},get emails(){return emails;},failMail(){emailFailure=true;},close(){db.close();globalThis.fetch=originalFetch;}};
@@ -66,6 +66,21 @@ test('checkout is closed unless every activation dependency exists',async()=>{co
 test('rejects cross-origin checkout and client price manipulation',async()=>{const x=setup();try{assert.equal((await x.call('checkout',{method:'POST',origin:'https://evil.test',body:{...x.identity,answers,amountCents:750}})).status,403);assert.equal((await x.call('checkout',{method:'POST',body:{...x.identity,answers,amountCents:1}})).status,409);assert.equal(x.created,0);}finally{x.close();}});
 test('same checkout is resumable and creates only one payment',async()=>{const x=setup();try{assert.equal((await x.start()).status,200);assert.equal((await x.start()).status,200);assert.equal(x.created,1);assert.equal(x.db.prepare('SELECT count(*) n FROM orders').get().n,1);assert.equal(x.emails,0);}finally{x.close();}});
 test('unknown or incorrect bearer token exposes no order details',async()=>{const x=setup();try{await x.start();const r=await x.call('status',{token:'c'.repeat(64)});assert.equal(r.status,404);assert.ok(!(await r.text()).includes(answers.email));}finally{x.close();}});
+test('review endpoint requires a matching bearer and only accepts a same-origin POST',async()=>{const x=setup();try{
+ await x.start();
+ const base={method:'POST'};
+ assert.equal((await x.call('google-review',base)).status,404);
+ assert.equal((await x.call('google-review',{...base,origin:'https://evil.test'})).status,403);
+ assert.equal((await x.call('google-review',{...base,token:'c'.repeat(64)})).status,404);
+ assert.equal((await x.call('google-review')).status,404);
+ x.env.MOLLIE_API_KEY='live_dummy';
+ x.db.prepare("UPDATE orders SET payment_status='paid',paid_at='2026-12-24T11:00:00Z'").run();
+ const details=await x.call('google-review',base);
+ assert.equal(details.status,200);
+ assert.equal(details.headers.get('Cache-Control'),'no-store');
+ assert.equal((await details.json()).email,answers.email);
+ assert.equal(x.emails,0);
+}finally{x.close();}});
 test('redirect/status alone does not mark an open payment as paid',async()=>{const x=setup();try{await x.start();const r=await x.call('status');assert.equal((await r.json()).status,'open');assert.equal(x.emails,0);}finally{x.close();}});
 test('forged paid webhook amount is rejected and does not trigger fulfilment',async()=>{const x=setup();try{await x.start();const p=x.payments.get('tr_payment1');p.status='paid';p.amount.value='0.01';const r=await x.call('webhook',{method:'POST',body:'id=tr_payment1'});assert.equal(r.status,409);assert.equal(x.emails,0);assert.equal(x.db.prepare('SELECT payment_status FROM orders').get().payment_status,'open');}finally{x.close();}});
 test('paid callback sends customer and merchant once, retries do not duplicate',async()=>{const x=setup();try{await x.start();x.payments.get('tr_payment1').status='paid';assert.equal((await x.call('webhook',{method:'POST',body:'id=tr_payment1'})).status,200);assert.equal((await x.call('webhook',{method:'POST',body:'id=tr_payment1'})).status,200);assert.equal((await x.call('status')).status,200);assert.equal(x.emails,2);assert.equal(x.db.prepare('SELECT payment_status FROM orders').get().payment_status,'paid');}finally{x.close();}});

@@ -42,6 +42,7 @@ Tests dekken prijsovergang, ongeldige data/toestemming, gesloten configuratie, o
 Stel in Production `IDEA2MUSIC_MERCHANT_EMAIL` in op de geverifieerde
 inbox van de eigenaar. Met `EBOEKHOUDEN_RESEND_API_KEY` (beperkt tot
 idea2music.nl) verstuurt alleen de interne betaalde-bestelmelding vanaf
-`info@idea2music.nl` rechtstreeks naar die inbox. Klant- en
-annuleringsberichten veranderen niet. Al opgeslagen berichten behouden hun
+`info@idea2music.nl` rechtstreeks naar die inbox. De klant krijgt de
+betaalde-bestelbevestiging via dezelfde aparte verzendsleutel, met het eigen
+domein als afzender en antwoordadres. Annuleringsberichten veranderen niet. Al opgeslagen berichten behouden hun
 bestaande verzendroute en idempotency key.

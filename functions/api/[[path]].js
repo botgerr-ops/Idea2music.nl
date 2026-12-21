@@ -58,15 +58,17 @@ async function authorize(request,env,id,token) {
  return row;
 }
 function access(request) { return (request.headers.get('Authorization')||'').replace(/^Bearer /,''); }
-const MERCHANT_SENDER='Idea2Music <info@idea2music.nl>';
+const IDEAMUSIC_ADDRESS='info@idea2music.nl';
+const IDEAMUSIC_SENDER=`Idea2Music <${IDEAMUSIC_ADDRESS}>`;
 function merchantDestination(env) {
  const to=String(env.IDEA2MUSIC_MERCHANT_EMAIL||'').trim();
  return env.EBOEKHOUDEN_RESEND_API_KEY && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to) ? to : null;
 }
 async function enqueue(env,row,kind,to,subject,text) {
  const internalTo=kind==='merchant-paid'?merchantDestination(env):null;
- const body=internalTo
-  ? {from:MERCHANT_SENDER,to:[internalTo],reply_to:'info@idea2music.nl',subject,text}
+ const dedicated=!!internalTo || (kind==='customer-paid' && !!env.EBOEKHOUDEN_RESEND_API_KEY);
+ const body=dedicated
+  ? {from:IDEAMUSIC_SENDER,to:[internalTo||to],reply_to:IDEAMUSIC_ADDRESS,subject,text}
   : {from:env.MAIL_FROM,to:[to],reply_to:'info@narrowvision.eu',subject,text};
  await env.ORDERS_DB.prepare('INSERT OR IGNORE INTO mail_outbox(id,order_id,body_json) VALUES(?,?,?)').bind(`${row.id}-${kind}`,row.id,JSON.stringify(body)).run();
 }
@@ -80,7 +82,7 @@ async function flush(env,orderId) {
   try {
    // Select transport from the persisted envelope, so retries use the
    // same sender and recipient even if production settings later change.
-   const dedicated=entry.id.endsWith('-merchant-paid') && JSON.parse(entry.body_json).from===MERCHANT_SENDER;
+   const dedicated=/(?:-merchant-paid|-customer-paid)$/.test(entry.id) && JSON.parse(entry.body_json).from===IDEAMUSIC_SENDER;
    const key=dedicated?env.EBOEKHOUDEN_RESEND_API_KEY:env.RESEND_API_KEY;
    if(!key) throw fail(503,'Bevestiging wordt opnieuw aangeboden.');
    const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json','Idempotency-Key':entry.id},body:entry.body_json,signal:AbortSignal.timeout(8000)});
@@ -97,8 +99,9 @@ async function notifyPaid(env,row) {
  const data=JSON.parse(row.payload_json), amount=euro(row.amount_cents), test=env.MOLLIE_API_KEY.startsWith('test_');
  const ref=`I2M-${row.id}`;
  const summary=Object.entries(fields).map(([key,spec])=>`${spec.label}: ${data[key] || 'Niet opgegeven'}`).join('\n\n');
- const company='Idea2Music, handelsnaam van NarrowVision\nRhijnauwensingel 482, 3077 VM Rotterdam\nKVK 42203449 · Btw-id NL005580746B56\ninfo@narrowvision.eu';
- const terms='Uw bestelling betreft één persoonlijk, met AI gemaakt lied met songtekst, digitaal geleverd per e-mail. '+DELIVERY+' U kunt vóór levering kosteloos annulering aanvragen via de website of info@narrowvision.eu. Uw wettelijke bedenktijd bedraagt 14 dagen; voor digitale inhoud kan deze met uw instemming vervallen bij starten van downloaden of afspelen. Uw rechten bij een gebrekkig product blijven bestaan. Neem bij onjuiste uitspraak of een ander probleem contact op; wij zoeken een passende oplossing.';
+ const contact=env.EBOEKHOUDEN_RESEND_API_KEY?IDEAMUSIC_ADDRESS:'info@narrowvision.eu';
+ const company=`Idea2Music, handelsnaam van NarrowVision\nRhijnauwensingel 482, 3077 VM Rotterdam\nKVK 42203449 · Btw-id NL005580746B56\n${contact}`;
+ const terms=`Uw bestelling betreft één persoonlijk, met AI gemaakt lied met songtekst, digitaal geleverd per e-mail. ${DELIVERY} U kunt vóór levering kosteloos annulering aanvragen via de website of ${contact}. Uw wettelijke bedenktijd bedraagt 14 dagen; voor digitale inhoud kan deze met uw instemming vervallen bij starten van downloaden of afspelen. Uw rechten bij een gebrekkig product blijven bestaan. Neem bij onjuiste uitspraak of een ander probleem contact op; wij zoeken een passende oplossing.`;
  await enqueue(env,row,'merchant-paid','info@narrowvision.eu',`${test?'[TEST] ':''}Betaalde opdracht ${ref}`,`Bedrag: ${amount} inclusief btw\nMollie: ${row.payment_id}\n${row.cancellation_requested_at?'LET OP: annulering aangevraagd; niet produceren.\n':''}\n${summary}\n\nToestemming (${row.consent_version}): ${CONSENT}`);
  await enqueue(env,row,'customer-paid',data.email,`${test?'[TEST] ':''}Uw bestelling bij Idea2Music — ${ref}`,`Beste ${data.name},\n\n${test?'Dit is een testbestelling. Er is geen echte betaling uitgevoerd.\n\n':''}Wij hebben uw betaling van ${amount} inclusief btw ontvangen.\nBestelnummer: ${ref}\n\n${DELIVERY}\n\nUw ingevulde gegevens:\n${summary}\n\nBestelafspraken:\n${terms}\n\nU heeft vooraf ingestemd met:\n${CONSENT}\nToestemmingsversie: ${row.consent_version}\n\nAnnuleren: ga naar ${site(env)}/annuleren.html en vul het bestelnummer en het e-mailadres van uw bestelling in. U kunt ook antwoorden op deze e-mail. U ontvangt een bevestiging van uw verzoek. Een eventuele terugbetaling wordt afzonderlijk verwerkt.\n\n${company}`);
  await flush(env,row.id);

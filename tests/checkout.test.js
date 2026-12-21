@@ -90,7 +90,7 @@ test('unknown cancellation request does not reveal identity or send mail',async(
 
 test('public readiness checks actual tables without revealing credentials',async()=>{const x=setup();try{const r=await x.call('config');const result=await r.json();assert.equal(result.enabled,true);assert.deepEqual(result.checks,{database:true,mollie:true,email:true,sender:true,site:true,switch:true});assert.ok(!JSON.stringify(result).includes('test_dummy'));x.db.exec('DROP TABLE mail_outbox');const missing=await(await x.call('config')).json();assert.equal(missing.enabled,false);assert.equal(missing.checks.database,false);}finally{x.close();}});
 test('readiness diagnoses all dependencies while ordering stays switched off',async()=>{const x=setup();try{delete x.env.CHECKOUT_ENABLED;const data=await(await x.call('config')).json();assert.equal(data.enabled,false);assert.equal(data.checks.switch,false);assert.equal(data.checks.database,true);assert.equal((await x.start()).status,503);}finally{x.close();}});
-test('paid purchase notification can use the dedicated domain without changing customer mail',async()=>{
+test('paid purchase emails use the dedicated domain for two distinct recipients',async()=>{
  const x=setup();
  x.env.IDEA2MUSIC_MERCHANT_EMAIL='owner@example.test';
  x.env.EBOEKHOUDEN_RESEND_API_KEY='dedicated';
@@ -103,7 +103,12 @@ test('paid purchase notification can use the dedicated domain without changing c
   assert.equal(own.key,'Bearer dedicated');assert.equal(own.payload.from,'Idea2Music <info@idea2music.nl>');
   assert.equal(own.payload.reply_to,'info@idea2music.nl');assert.deepEqual(own.payload.to,['owner@example.test']);
   assert.match(own.payload.text,/Een persoonlijk verhaal/);
-  assert.equal(customer.key,'Bearer fake');assert.equal(customer.payload.from,'Idea2Music <info@narrowvision.eu>');
-  assert.equal(customer.payload.reply_to,'info@narrowvision.eu');assert.deepEqual(customer.payload.to,['customer@example.test']);
+  assert.equal(customer.key,'Bearer dedicated');assert.equal(customer.payload.from,'Idea2Music <info@idea2music.nl>');
+  assert.equal(customer.payload.reply_to,'info@idea2music.nl');assert.deepEqual(customer.payload.to,['customer@example.test']);
+  assert.match(customer.payload.text,/info@idea2music\.nl/);assert.doesNotMatch(customer.payload.text,/info@narrowvision\.eu/);
+  const cancel=await x.call('cancel',{method:'POST',body:{orderId:x.identity.orderId,email:'customer@example.test'}});
+  assert.equal(cancel.status,200);
+  assert.equal(x.outgoing.length,4);
+  for(const entry of x.outgoing.slice(2)){assert.equal(entry.key,'Bearer fake');assert.equal(entry.payload.from,'Idea2Music <info@narrowvision.eu>');}
  }finally{x.close();}
 });

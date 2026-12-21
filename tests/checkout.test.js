@@ -10,13 +10,13 @@ function setup(){
  const db=new DatabaseSync(':memory:');db.exec(readFileSync(new URL('../migrations/0001_orders.sql',import.meta.url),'utf8'));
  const binding={prepare(sql){let params=[];return{bind(...args){params=args;return this;},async first(){return db.prepare(sql).get(...params)||null;},async all(){return{results:db.prepare(sql).all(...params)};},async run(){return db.prepare(sql).run(...params);}};}};
  const env={CHECKOUT_ENABLED:'true',ORDERS_DB:binding,MOLLIE_API_KEY:'test_dummy',RESEND_API_KEY:'fake',MAIL_FROM:'Idea2Music <info@narrowvision.eu>',PUBLIC_SITE_URL:'https://www.idea2music.nl'};
- let created=0, emails=0, emailFailure=false;const payments=new Map();
+ let created=0, emails=0, emailFailure=false;const payments=new Map(), outgoing=[];
  globalThis.fetch=async(url,options={})=>{
   if(String(url).startsWith('https://api.mollie.com/v2/payments')){
    if(options.method==='POST'){created++;const body=JSON.parse(options.body);const p={...body,id:'tr_payment1',mode:'test',status:'open',_links:{checkout:{href:'https://www.mollie.com/checkout/test'}}};payments.set(p.id,p);return Response.json(p);}
    return Response.json(payments.get(String(url).split('/').at(-1))||{status:'unknown'});
   }
-  if(url==='https://api.resend.com/emails'){if(emailFailure){emailFailure=false;return new Response('',{status:503});}emails++;return Response.json({id:`email-${emails}`});}
+  if(url==='https://api.resend.com/emails'){if(emailFailure){emailFailure=false;return new Response('',{status:503});}outgoing.push({payload:JSON.parse(options.body),key:options.headers.Authorization,id:options.headers['Idempotency-Key']});emails++;return Response.json({id:`email-${emails}`});}
   throw Error('Unexpected external request');
  };
  const identity={orderId:crypto.randomUUID(),token:'b'.repeat(64)};
@@ -26,7 +26,7 @@ function setup(){
   return onRequest({request:new Request(`https://www.idea2music.nl/api/${path}${['status','google-review'].includes(path)?`?id=${identity.orderId}`:''}`,{method,headers,body:content}),env,params:{path:[path]}});
  };
  const start=()=>call('checkout',{method:'POST',body:{...identity,amountCents:priceAt(),answers}});
- return{db,env,call,start,identity,payments,get created(){return created;},get emails(){return emails;},failMail(){emailFailure=true;},close(){db.close();globalThis.fetch=originalFetch;}};
+ return{db,env,call,start,identity,payments,outgoing,get created(){return created;},get emails(){return emails;},failMail(){emailFailure=true;},close(){db.close();globalThis.fetch=originalFetch;}};
 }
 test('November offer ends at Dutch midnight, never inferred from client price',()=>{assert.equal(priceAt(PROMO_END-1),750);assert.equal(priceAt(PROMO_END),1500);});
 test('questionnaire requires valid email, story and both explicit consents',()=>{const result=validateOrder({...answers,email:'wrong',story:'kort',digitalConsent:false,terms:false});assert.deepEqual(Object.keys(result.errors).sort(),['digitalConsent','email','story','terms']);});
@@ -90,3 +90,20 @@ test('unknown cancellation request does not reveal identity or send mail',async(
 
 test('public readiness checks actual tables without revealing credentials',async()=>{const x=setup();try{const r=await x.call('config');const result=await r.json();assert.equal(result.enabled,true);assert.deepEqual(result.checks,{database:true,mollie:true,email:true,sender:true,site:true,switch:true});assert.ok(!JSON.stringify(result).includes('test_dummy'));x.db.exec('DROP TABLE mail_outbox');const missing=await(await x.call('config')).json();assert.equal(missing.enabled,false);assert.equal(missing.checks.database,false);}finally{x.close();}});
 test('readiness diagnoses all dependencies while ordering stays switched off',async()=>{const x=setup();try{delete x.env.CHECKOUT_ENABLED;const data=await(await x.call('config')).json();assert.equal(data.enabled,false);assert.equal(data.checks.switch,false);assert.equal(data.checks.database,true);assert.equal((await x.start()).status,503);}finally{x.close();}});
+test('paid purchase notification can use the dedicated domain without changing customer mail',async()=>{
+ const x=setup();
+ x.env.IDEA2MUSIC_MERCHANT_EMAIL='owner@example.test';
+ x.env.EBOEKHOUDEN_RESEND_API_KEY='dedicated';
+ try{
+  await x.start();x.payments.get('tr_payment1').status='paid';
+  for(let i=0;i<2;i++)assert.equal((await x.call('webhook',{method:'POST',body:'id=tr_payment1'})).status,200);
+  assert.equal(x.outgoing.length,2);
+  const own=x.outgoing.find(x=>x.id.endsWith('-merchant-paid'));
+  const customer=x.outgoing.find(x=>x.id.endsWith('-customer-paid'));
+  assert.equal(own.key,'Bearer dedicated');assert.equal(own.payload.from,'Idea2Music <info@idea2music.nl>');
+  assert.equal(own.payload.reply_to,'info@idea2music.nl');assert.deepEqual(own.payload.to,['owner@example.test']);
+  assert.match(own.payload.text,/Een persoonlijk verhaal/);
+  assert.equal(customer.key,'Bearer fake');assert.equal(customer.payload.from,'Idea2Music <info@narrowvision.eu>');
+  assert.equal(customer.payload.reply_to,'info@narrowvision.eu');assert.deepEqual(customer.payload.to,['customer@example.test']);
+ }finally{x.close();}
+});

@@ -36,3 +36,12 @@ Tests dekken prijsovergang, ongeldige data/toestemming, gesloten configuratie, o
 
 ## Configuratie controleren zonder betalingen
 `GET /api/config` geeft alleen booleans voor database, sleutelvorm/aanwezigheid, afzender, site en activatieschakelaar. De databasecontrole leest nul klantregels en controleert de vereiste kolommen. De status van een betaalprovider of daadwerkelijke e-mailbezorging wordt hiermee niet bewezen. Geen geheimen of klantgegevens worden teruggestuurd.
+
+### Interne betaalde-bestelmelding
+
+Stel in Production `IDEA2MUSIC_MERCHANT_EMAIL` in op de geverifieerde
+inbox van de eigenaar. Met `EBOEKHOUDEN_RESEND_API_KEY` (beperkt tot
+idea2music.nl) verstuurt alleen de interne betaalde-bestelmelding vanaf
+`info@idea2music.nl` rechtstreeks naar die inbox. Klant- en
+annuleringsberichten veranderen niet. Al opgeslagen berichten behouden hun
+bestaande verzendroute en idempotency key.

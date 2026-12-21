@@ -58,8 +58,16 @@ async function authorize(request,env,id,token) {
  return row;
 }
 function access(request) { return (request.headers.get('Authorization')||'').replace(/^Bearer /,''); }
+const MERCHANT_SENDER='Idea2Music <info@idea2music.nl>';
+function merchantDestination(env) {
+ const to=String(env.IDEA2MUSIC_MERCHANT_EMAIL||'').trim();
+ return env.EBOEKHOUDEN_RESEND_API_KEY && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to) ? to : null;
+}
 async function enqueue(env,row,kind,to,subject,text) {
- const body={from:env.MAIL_FROM,to:[to],reply_to:'info@narrowvision.eu',subject,text};
+ const internalTo=kind==='merchant-paid'?merchantDestination(env):null;
+ const body=internalTo
+  ? {from:MERCHANT_SENDER,to:[internalTo],reply_to:'info@idea2music.nl',subject,text}
+  : {from:env.MAIL_FROM,to:[to],reply_to:'info@narrowvision.eu',subject,text};
  await env.ORDERS_DB.prepare('INSERT OR IGNORE INTO mail_outbox(id,order_id,body_json) VALUES(?,?,?)').bind(`${row.id}-${kind}`,row.id,JSON.stringify(body)).run();
 }
 async function flush(env,orderId) {
@@ -70,7 +78,12 @@ async function flush(env,orderId) {
   const claim=await env.ORDERS_DB.prepare("UPDATE mail_outbox SET state='sending',claimed_at=? WHERE id=? AND (state='pending' OR (state='sending' AND claimed_at<?)) RETURNING id").bind(now,entry.id,now-30000).first();
   if(!claim) throw fail(503,'Bevestiging wordt verwerkt. Probeer zo opnieuw.');
   try {
-   const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${env.RESEND_API_KEY}`,'Content-Type':'application/json','Idempotency-Key':entry.id},body:entry.body_json,signal:AbortSignal.timeout(8000)});
+   // Select transport from the persisted envelope, so retries use the
+   // same sender and recipient even if production settings later change.
+   const dedicated=entry.id.endsWith('-merchant-paid') && JSON.parse(entry.body_json).from===MERCHANT_SENDER;
+   const key=dedicated?env.EBOEKHOUDEN_RESEND_API_KEY:env.RESEND_API_KEY;
+   if(!key) throw fail(503,'Bevestiging wordt opnieuw aangeboden.');
+   const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json','Idempotency-Key':entry.id},body:entry.body_json,signal:AbortSignal.timeout(8000)});
    if(!response.ok) throw fail(503,'Bevestiging wordt opnieuw aangeboden.');
    const sent=await response.json();
    await env.ORDERS_DB.prepare("UPDATE mail_outbox SET state='sent',sent_at=?,provider_id=? WHERE id=?").bind(new Date().toISOString(),sent.id,entry.id).run();

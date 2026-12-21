@@ -33,3 +33,16 @@ deployment success before cutover.
 - Rolling back to pilot: set `EBOEKHOUDEN_INVOICING_MODE=pilot` (or disable the
   global switch), then redeploy; do not delete invoices or outbox records.
 
+
+## Optional separate Idea2Music invoice sender
+
+Set the **production secret** `EBOEKHOUDEN_RESEND_API_KEY` to a Resend
+sending-only key limited to the verified idea2music.nl domain. This changes
+only the invoice message: e-Boekhouden creates the official PDF and Resend
+attaches it to an email from and replyable to `info@idea2music.nl`. Do not
+change `MAIL_FROM`, the checkout's Resend key, or the e-Boekhouden SMTP setting.
+Without the additional secret the existing invoice delivery stays in place.
+
+If invoice delivery ends in review, check the existing invoice number and the
+Resend log before any manual send. Do not retry invoice creation. Roll back
+future sends by removing only the additional secret and redeploying.

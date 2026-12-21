@@ -183,3 +183,46 @@ test('foreign orders stay paid but require manual VAT review before invoice crea
   assert.equal(state.error_code,'ebookhouden_foreign_invoice_review');
  }finally{x.close();}
 });
+
+for(const delivery of ['accepted','resend-error','untrusted-pdf-host']) {
+ test(`dedicated invoice sender, ${delivery}: one invoice; no duplicate mail`,async()=>{
+  const x=fixture();let creations=0,sends=0;
+  x.env.EBOEKHOUDEN_RESEND_API_KEY='invoice-only';
+  const pdfHost=delivery==='untrusted-pdf-host'?'e-boekhouden.nl.example.test':'secure.e-boekhouden.nl';
+  globalThis.fetch=async(value,options={})=>{
+   const url=String(value);
+   if(url.endsWith('/v1/session')) return Response.json({token:'session'});
+   if(url.includes('/v1/invoicetemplate?')) return Response.json({items:[{id:123,name:'Idea2Music',active:true}]});
+   if(url.includes('/v1/ledger?')) return Response.json({items:[{id:456,code:'8050'}]});
+   if(url.includes('/v1/relation?')) return Response.json({items:[{id:10,code:`I2M${x.row.id.replace(/-/g,'').slice(0,25)}`}]});
+   if(url.endsWith('/v1/invoice')) {
+    creations++;const p=JSON.parse(options.body);assert.equal(p.email,undefined);assert.equal(p.items[0].pricePerUnit,7.5);assert.equal(p.templateId,123);
+    return Response.json({id:22,invoiceNumber:'F00003'},{status:201});
+   }
+   if(url.endsWith('/v1/invoice/22')) return Response.json({id:22,invoiceNumber:'F00003',urlPdfFile:`https://${pdfHost}/pdf/opaque`});
+   if(url==='https://secure.e-boekhouden.nl/pdf/opaque'){
+    assert.equal(options.headers,undefined);assert.equal(options.redirect,'manual');return new Response('%PDF-test');
+   }
+   if(url==='https://api.resend.com/emails'){
+    sends++;const p=JSON.parse(options.body);
+    assert.equal(options.headers.Authorization,'Bearer invoice-only');
+    assert.equal(options.headers['Idempotency-Key'],`idea2music-invoice-${x.row.id}`);
+    assert.equal(p.from,'Idea2Music <info@idea2music.nl>');assert.equal(p.reply_to,'info@idea2music.nl');
+    assert.deepEqual(p.to,['test@example.test']);
+    assert.deepEqual(p.attachments,[{filename:'Factuur-F00003.pdf',content:btoa('%PDF-test')}]);
+    return delivery==='resend-error'?new Response('',{status:503}):Response.json({id:'mail-1'});
+   }
+   assert.fail(`unexpected request: ${url}`);
+  };
+  try{
+   await Promise.all([maybeInvoicePaid(x.env,x.row),maybeInvoicePaid(x.env,x.row)]);
+   await maybeInvoicePaid(x.env,x.row);
+   assert.equal(creations,1);assert.equal(sends,delivery==='untrusted-pdf-host'?0:1);
+   const item=x.db.prepare('SELECT state,invoice_number,error_code FROM invoice_outbox').get();
+   assert.equal(item.invoice_number,'F00003');
+   assert.equal(item.state,delivery==='accepted'?'sent':'review');
+   if(delivery==='resend-error') assert.equal(item.error_code,'ebookhouden_invoice_email_unconfirmed');
+   if(delivery==='untrusted-pdf-host') assert.equal(item.error_code,'ebookhouden_pdf_host');
+  }finally{x.close();}
+ });
+}

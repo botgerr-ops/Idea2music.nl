@@ -5,7 +5,15 @@ const feedback=document.getElementById('form-feedback');
 for(const id of ['review-button','edit-button','new-attempt']) document.getElementById(id).disabled=false;
 let config={enabled:false,amountCents:priceAt()}, busy=false, identity=null, submittedPayload=null, dirty=false, navigating=false;
 const freshIdentity=()=>({orderId:crypto.randomUUID(),token:Array.from(crypto.getRandomValues(new Uint8Array(32))).map(x=>x.toString(16).padStart(2,'0')).join('')});
-const answers=()=>({...Object.fromEntries(new FormData(form)),terms:form.elements.terms.checked,digitalConsent:form.elements.digitalConsent.checked});
+const answers=()=>{
+ const data={...Object.fromEntries(new FormData(form)),terms:form.elements.terms.checked,digitalConsent:form.elements.digitalConsent.checked};
+ const lyrics=document.getElementById('own-lyrics')?.value.trim();
+ const voice=document.getElementById('voice')?.value;
+ if(document.getElementById('invoice-type')?.value==='private'){data.company='';data.vatNumber='';}
+ if(lyrics) data.story=[data.story.trim(), 'Eigen songtekst (aangeleverd):\n'+lyrics].filter(Boolean).join('\n\n');
+ if(voice && data.style.trim()) data.style=data.style.trim()+' | Stem: '+voice;
+ return data;
+};
 
 // Keep the original invoice and payment fields unchanged. Only their presentation
 // is reorganised: a personal story, the musical choices, then customer details.
@@ -35,7 +43,7 @@ const panels=stepDefinitions.map((step,index)=>{
   next.textContent=index===0?'Verder naar de muziek →':'Verder naar uw gegevens →';
   next.addEventListener('click',()=>{
    const {errors}=validateOrder(answers());
-   if(showErrors(errors,step.keys))showStep(index+1);
+   if(showErrors(errors,step.keys)){window.I2MTracking?.trackOrderStep(index+1);showStep(index+1);}
   });
   actions.append(next);
  }else actions.append(reviewButton);
@@ -54,12 +62,40 @@ function showStep(index,focus=true){
  if(focus){heading.focus({preventScroll:true});heading.scrollIntoView({behavior:'auto',block:'start'});}
 }
 showStep(0,false);
+const momentMap={persoonlijk:'',verjaardag:'Verjaardag',liefde:'Liefde',bruiloft:'Bruiloft',jubileum:'Jubileum',afscheid:'Afscheid / pensioen'};
+const requestedMoment=new URLSearchParams(location.search).get('moment');
+if(Object.hasOwn(momentMap,requestedMoment) && momentMap[requestedMoment]) form.elements.occasion.value=momentMap[requestedMoment];
+function syncChips(field){
+ for(const button of document.querySelectorAll('[data-fill]')){
+  if(!field||button.dataset.fill===field) button.setAttribute('aria-pressed',String(form.elements[button.dataset.fill].value===button.dataset.value));
+ }
+}
+for(const button of document.querySelectorAll('[data-fill]')) button.addEventListener('click',()=>{
+ const input=form.elements[button.dataset.fill];
+ input.value=button.dataset.value;input.dispatchEvent(new Event('input',{bubbles:true}));syncChips(button.dataset.fill);
+});
+syncChips();
+const invoiceType=document.getElementById('invoice-type');
+function syncInvoiceType(){
+ const business=invoiceType.value==='business';
+ for(const key of ['company','vatNumber']){
+  const input=form.elements[key], field=input.closest('.field');
+  field.hidden=!business;
+  // Do not disable or remove existing fields; legacy payload and validation stay the same.
+ }
+}
+if(invoiceType){invoiceType.addEventListener('change',()=>syncInvoiceType());syncInvoiceType();}
+document.querySelectorAll('a[href^="#"]').forEach(link=>link.addEventListener('click',()=>{
+ const target=document.getElementById(link.getAttribute('href').slice(1));if(target?.tagName==='DETAILS')target.open=true;
+}));
+function openPolicy(){const target=document.getElementById(location.hash.slice(1));if(target?.tagName==='DETAILS')target.open=true;}
+window.addEventListener('hashchange',openPolicy);openPolicy();
 function showErrors(errors,keys=[...Object.keys(fields),'terms','digitalConsent']) {
  for(const key of keys){const el=form.elements[key];el.setAttribute('aria-invalid',String(!!errors[key]));document.getElementById(`${key}-error`).textContent=errors[key]||'';}
  const first=keys.find(key=>errors[key]);if(first)form.elements[first].focus();return !first;
 }
 function displayPrice(){document.querySelectorAll('[data-price]').forEach(el=>el.textContent=euro(config.amountCents));if(Date.now()>=PROMO_END)document.querySelector('[data-offer]').textContent='Eén persoonlijk samengesteld en gecontroleerd lied met songtekst.';pay.textContent=`Bestellen en betalen — ${euro(config.amountCents)}`;}
-async function loadConfig(){try{const r=await fetch('/api/config',{signal:AbortSignal.timeout(10000),cache:'no-store'});if(!r.ok)throw Error();config=await r.json();displayPrice();document.getElementById('availability').textContent=config.enabled?(config.test?'Testomgeving: er worden geen echte betalingen gedaan.':'Uw aanvraag wordt pas definitief nadat Mollie uw betaling bevestigt.'):'Online bestellen is nog niet geopend. U kunt het formulier bekijken; betalen is nog niet mogelijk. Vragen? Mail info@narrowvision.eu.';}catch{document.getElementById('availability').textContent='De bestelstatus is niet bereikbaar. Probeer later opnieuw of mail info@narrowvision.eu.';}pay.disabled=!config.enabled;}
+async function loadConfig(){try{const r=await fetch('/api/config',{signal:AbortSignal.timeout(10000),cache:'no-store'});if(!r.ok)throw Error();config=await r.json();displayPrice();document.getElementById('availability').textContent=config.enabled?(config.test?'Testomgeving: er worden geen echte betalingen gedaan.':'Uw aanvraag wordt pas definitief nadat Mollie uw betaling bevestigt.'):'Online bestellen is nog niet geopend. U kunt het formulier bekijken; betalen is nog niet mogelijk. Vragen? Mail info@idea2music.nl.';}catch{document.getElementById('availability').textContent='De bestelstatus is niet bereikbaar. Probeer later opnieuw of mail info@idea2music.nl.';}pay.disabled=!config.enabled;}
 document.getElementById('review-button').addEventListener('click',()=>{
  const {values,errors}=validateOrder(answers());delete errors.terms;delete errors.digitalConsent;
  const firstInvalid=Object.keys(fields).find(key=>errors[key]);
@@ -70,14 +106,28 @@ document.getElementById('review-button').addEventListener('click',()=>{
   return;
  }
  const dl=document.getElementById('order-summary');dl.replaceChildren();
- for(const [key,spec]of Object.entries(fields)){const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=spec.label;dd.textContent=values[key]||'Niet opgegeven';dl.append(dt,dd);}
+ const groups=[['Uw verhaal',stepDefinitions[0].keys,0],['De muziek',stepDefinitions[1].keys,1],['Contact en factuur',stepDefinitions[2].keys,2]];
+ for(const [label,keys,index]of groups){
+  const block=document.createElement('div');block.className='order-summary-group';
+  const heading=document.createElement('dt');heading.textContent=label;
+  const edit=document.createElement('button');edit.type='button';edit.className='review-edit';edit.textContent='Wijzigen';edit.setAttribute('aria-label',label+' wijzigen');
+  edit.addEventListener('click',()=>{questions.hidden=false;document.getElementById('review').hidden=true;showStep(index);});
+  const editContainer=document.createElement('dd');editContainer.append(edit);
+  const list=document.createElement('dl');list.className='order-summary-details';
+  for(const key of keys){if(!values[key])continue;const dt=document.createElement('dt'),dd=document.createElement('dd');dt.textContent=fields[key].label;dd.textContent=values[key];list.append(dt,dd);}
+  const detail=document.createElement('dd');detail.className='order-summary-content';detail.append(list);
+  block.append(heading,editContainer,detail);dl.append(block);
+ }
+ window.I2MTracking?.trackOrderStep(3);
+ progress.forEach((item,i)=>{if(i===3)item.setAttribute('aria-current','step');else item.removeAttribute('aria-current');item.classList.toggle('is-complete',i<3);});
  questions.hidden=true;document.getElementById('review').hidden=false;
  heading.textContent='Controleer uw aanvraag';context.textContent='Klopt alles? Daarna gaat u veilig betalen via Mollie.';
  document.getElementById('review-title').focus();feedback.textContent='';
 });
 document.getElementById('edit-button').addEventListener('click',()=>{if(busy)return;questions.hidden=false;document.getElementById('review').hidden=true;showStep(0);});
 document.getElementById('new-attempt').addEventListener('click',()=>{if(busy)return;identity=null;submittedPayload=null;feedback.textContent='U kunt opnieuw afrekenen. Een eerdere geslaagde betaling kunt u terugvinden via de link van Mollie.';document.getElementById('new-attempt').hidden=true;});
-form.addEventListener('input',event=>{dirty=true;if(event.target.name){event.target.setAttribute('aria-invalid','false');const error=document.getElementById(`${event.target.name}-error`);if(error)error.textContent='';}if(event.target.tagName==='TEXTAREA'){event.target.style.height='auto';event.target.style.height=`${event.target.scrollHeight}px`;}});
+let started=false;
+form.addEventListener('input',event=>{dirty=true;if(!started){started=true;window.I2MTracking?.trackOrderStart();}if(event.target.name)syncChips(event.target.name);if(event.target.name){event.target.setAttribute('aria-invalid','false');const error=document.getElementById(`${event.target.name}-error`);if(error)error.textContent='';}if(event.target.tagName==='TEXTAREA'){event.target.style.height='auto';event.target.style.height=`${event.target.scrollHeight}px`;}});
 window.addEventListener('beforeunload',event=>{if(dirty&&!navigating){event.preventDefault();event.returnValue='';}});
 form.addEventListener('submit',async event=>{
  event.preventDefault();if(busy||!config.enabled)return;

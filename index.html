@@ -89,53 +89,59 @@
   <link rel="stylesheet" href="tracking.css">
   <script src="tracking.js" defer></script>
   <script src="app.js" defer></script>
+  <script src="samples.js" defer></script>
   <script src="https://widget.trustpilot.com/bootstrap/v5/tp.widget.bootstrap.min.js" async></script>
   <!-- Cloudflare Web Analytics -->
   <script type="module" src="https://static.cloudflareinsights.com/beacon.min.js" data-cf-beacon='{"token":"6d65417cee0e4d19b094433aa18c0d93"}'></script>
+<link rel="stylesheet" href="improvements.css">
 </head>
 <body class="studio-home site-reworked">
 <a class="skip-link" href="#inhoud">Direct naar de inhoud</a>
 <div class="announcement"><span id="offer-label">Jouw verhaal, persoonlijk op muziek</span></div>
 <header class="site-header">
   <a class="brand brand-mark" href="/" aria-label="Idea2Music — naar de homepage"><img src="assets/i2m-logo.png" width="1448" height="1086" alt=""><span class="brand-tagline">Jij het idee. Wij de muziek.</span></a>
-  <nav aria-label="Hoofdnavigatie"><a href="/" aria-current="page">Home</a><a href="/voorbeelden">Luistervoorbeelden</a><a href="/zo-werkt-het">Zo werkt het</a></nav>
-  <a class="button button-small" data-order-link href="bestellen.html">Maak jouw lied</a>
+  <nav aria-label="Hoofdnavigatie"><a href="/" aria-current="page">Home</a><a href="/voorbeelden">Luistervoorbeelden</a><a href="/zo-werkt-het">Zo werkt het</a><a href="/contact">Contact</a></nav>
+  <a class="button button-small" data-order-link href="/bestellen">Maak jouw lied</a>
 </header>
 <main id="inhoud">
   <section class="compact-hero" aria-labelledby="hero-title">
     <div class="compact-hero-copy">
       <p class="eyebrow">Persoonlijke muziek met betekenis</p>
       <h1 id="hero-title">Een persoonlijk lied op maat, <em>jouw eigen verhaal.</em></h1>
-      <p class="hero-intro">Van een bijzondere verjaardag tot een herinnering die je nooit wilt vergeten. Jouw verhaal wordt een lied dat écht iets zegt.</p>
+      <p class="hero-intro">Een liefdesverklaring, een afscheid, een hilarische herinnering of gewoon zomaar. Geef iemand muziek waarin die zichzelf herkent.</p>
       <p class="hero-description">Jij vertelt het verhaal en kiest de muziekstijl. Voor €15 inclusief btw maken wij een persoonlijk lied met songtekst. We streven naar digitale levering binnen één werkdag.</p>
       <div class="hero-actions">
-        <a class="button" id="start-order" data-order-link href="bestellen.html"><span>Maak jouw lied voor <span data-cta-price>€ 15,00</span></span></a>
+        <a class="button" id="start-order" data-order-link href="/bestellen"><span>Maak jouw lied voor <span data-cta-price>€ 15,00</span></span></a>
         <a class="listen-link" href="/voorbeelden"><span class="play-ring" aria-hidden="true">▶</span> Eerst voorbeelden luisteren</a>
       </div>
       <div class="hero-price"><strong id="song-price">€ 15,00</strong><span>inclusief btw / lied + songtekst</span></div>
-      <p class="offer-details" id="offer-details">Eén persoonlijk lied met songtekst, digitaal bezorgd.</p>
+      <p class="offer-details" id="offer-details">Een complete MP3 met songtekst · persoonlijk beluisterd en gecontroleerd.</p>
     </div>
     <div class="hero-visual">
       <figure class="hero-photo">
         <img src="assets/photo-studio.jpg" width="1200" height="711" alt="Sfeerbeeld van een artiest die met koptelefoon in een microfoon zingt" fetchpriority="high">
         <figcaption>Sfeerfoto ter illustratie</figcaption>
       </figure>
-      <div class="music-preview" id="luistervoorbeeld">
-        <div class="preview-heading"><span class="album-mark" aria-hidden="true"><img src="assets/i2m-logo.png" width="1448" height="1086" alt=""></span><div><p class="preview-kicker">Druk op play</p><h2>Zo klinkt Idea2Music</h2><p class="preview-meta">Ons introductielied, gemaakt voor ons eigen verhaal.</p></div></div>
-        <audio controls preload="metadata" aria-label="Luister naar het Idea2Music-lied"><source src="assets/idea2music.mp3" type="audio/mpeg">Je browser kan dit lied niet afspelen. <a href="assets/idea2music.mp3">Open het lied</a>.</audio>
-        <p class="audio-feedback" role="status" hidden>Afspelen lukt nu niet. <a href="assets/idea2music.mp3">Open het lied rechtstreeks</a>.</p>
+      <div class="music-preview i2m-music-preview" id="luistervoorbeeld">
+        <p class="preview-kicker">Hoor het verschil</p><h2>Hoe klinkt jouw cadeau?</h2>
+        <div class="i2m-clip-list"><div class="i2m-clip"><strong>Vandaag is van jou</strong><span>Verjaardag · 45 sec</span><audio controls preload="none" aria-label="Luisterfragment Vandaag is van jou"><source src="assets/vandaag-is-van-jou-fragment.mp3" type="audio/mpeg">Je browser ondersteunt geen audio. <a href="assets/vandaag-is-van-jou-fragment.mp3">Open het fragment</a>.</audio></div><div class="i2m-clip"><strong>Een jubileumlied</strong><span>Werkjubileum · 24 sec · demo</span><audio controls preload="none" aria-label="Luisterfragment Een jubileumlied"><source src="assets/jubileum-demo.mp3" type="audio/mpeg">Je browser ondersteunt geen audio. <a href="assets/jubileum-demo.mp3">Open het fragment</a>.</audio></div><div class="i2m-clip"><strong>Het licht in de gang</strong><span>Intieme indiepop · 32 sec · demo</span><audio controls preload="none" aria-label="Luisterfragment Het licht in de gang"><source src="assets/het-licht-in-de-gang-demo.mp3" type="audio/mpeg">Je browser ondersteunt geen audio. <a href="assets/het-licht-in-de-gang-demo.mp3">Open het fragment</a>.</audio></div></div>
+        <a class="text-link" href="/voorbeelden">Alle luistervoorbeelden</a>
       </div>
     </div>
   </section>
   <div class="promise-strip" aria-label="Wat je krijgt"><span>♪ Jouw verhaal en muziekstijl</span><span>♫ Een persoonlijk lied en songtekst</span><span>♡ Digitaal geleverd</span></div>
   <section class="home-explore section-wrap" aria-labelledby="explore-title">
-    <div class="home-section-title"><div><p class="eyebrow">Luister, voel, kies</p><h2 id="explore-title">Muziek voor jouw moment.</h2></div><a class="text-link" href="/voorbeelden">Alle drie de luistervoorbeelden bekijken</a></div>
+    <div class="home-section-title"><div><p class="eyebrow">Luister, voel, kies</p><h2 id="explore-title">Muziek voor jouw moment.</h2></div><a class="text-link" href="/voorbeelden">Alle luistervoorbeelden bekijken</a></div>
     <div class="explore-grid">
       <a class="explore-card" href="/voorbeelden#trein"><img src="assets/photo-train.jpg" width="950" height="633" alt="Treinsporen in het warme licht van de ondergaande zon" loading="lazy"><span class="explore-caption"><small>Afscheid & loslaten</small><strong>De laatste trein</strong><span>Luister naar dit nummer</span></span></a>
       <a class="explore-card" href="/voorbeelden#verjaardag"><img src="assets/photo-birthday.jpg" width="950" height="633" alt="Vrienden vieren samen een verjaardag met een taart" loading="lazy"><span class="explore-caption"><small>Verjaardag & vieren</small><strong>Vandaag is van jou</strong><span>Luister naar dit nummer</span></span></a>
       <a class="explore-card" href="/voorbeelden#herinnering"><img src="assets/photo-memory.jpg" width="950" height="636" alt="Een oude zwart-witfoto wordt voorzichtig in twee handen vastgehouden" loading="lazy"><span class="explore-caption"><small>Herinnering & gemis</small><strong>Ik hoor je nog</strong><span>Luister naar dit nummer</span></span></a>
     </div>
     <p class="illustration-note">Fotografie is ter illustratie. De luisterfragmenten zijn echte Idea2Music-voorbeelden; muziek en zang zijn met AI gemaakt.</p>
+  </section>
+  <section class="i2m-maker section-wrap" aria-labelledby="maker-title">
+    <img src="assets/robin-profiel.webp" width="480" height="480" alt="Robin, de maker achter Idea2Music" loading="lazy">
+    <div><p class="eyebrow">Een persoonlijk verhaal verdient aandacht</p><h2 id="maker-title">Hoi, ik ben Robin.</h2><p>Ik maak al jaren muziek. Bij Idea2Music combineren we jouw herinneringen met muzikale keuzes en beluisteren we het resultaat vóór levering. Jij hoeft geen muzikant te zijn.</p><a class="text-link" href="/contact">Meer over Idea2Music en contact</a></div>
   </section>
   <section class="home-simple" aria-labelledby="simple-title">
     <div><p class="eyebrow">In drie stappen</p><h2 id="simple-title">Jouw woorden.<br><em>Jouw lied.</em></h2></div>
@@ -146,19 +152,20 @@
       <a class="text-link" href="/zo-werkt-het">Lees hoe Idea2Music werkt</a>
     </div>
   </section>
-  <section class="home-final" aria-labelledby="final-title">
-    <div><p class="eyebrow">Klaar om iemand te verrassen?</p><h2 id="final-title">Welk verhaal verdient een lied?</h2><p>Je hebt geen muzikale kennis nodig. Alleen een verhaal.</p></div>
-    <div class="home-final-action"><a class="button" data-order-link href="bestellen.html">Begin jouw persoonlijke lied</a><p><strong data-price-copy>€ 15,00</strong> inclusief btw · lied + songtekst</p><p class="availability" role="status">We controleren of online bestellen beschikbaar is…</p></div>
-  </section>
-</main>
 <div style="background:#fff;color:#161616;padding:16px;text-align:center;">
   <div class="trustpilot-widget" data-locale="nl-NL" data-template-id="56278e9abfbbba0bdcd568bc" data-businessunit-id="6b27fc8aae9b32f32eaee34f" data-style-height="52px" data-style-width="100%" style="max-width:28rem;min-height:52px;margin:0 auto;">
     <a href="https://nl.trustpilot.com/review/idea2music.nl" target="_blank" rel="noopener noreferrer">Trustpilot</a>
   </div>
 </div>
+  <section class="home-final" aria-labelledby="final-title">
+    <div><p class="eyebrow">Klaar om iemand te verrassen?</p><h2 id="final-title">Welk verhaal verdient een lied?</h2><p>Je hebt geen muzikale kennis nodig. Alleen een verhaal.</p></div>
+    <div class="home-final-action"><a class="button" data-order-link href="/bestellen">Begin jouw persoonlijke lied</a><p><strong data-price-copy>€ 15,00</strong> inclusief btw · lied + songtekst</p><p class="availability" role="status">We controleren of online bestellen beschikbaar is…</p></div>
+  </section>
+</main>
+
 <footer>
-  <div class="footer-top"><a class="brand-lockup" href="/" aria-label="Idea2Music — Jij het idee. Wij de muziek."><img src="assets/i2m-logo.png" width="1448" height="1086" alt=""></a><p>Een beetje van jou.<br>Een heel eigen lied.</p><a class="contact-email" href="mailto:info@idea2music.nl">Stuur ons een bericht</a></div>
-  <div class="footer-bottom"><p>Muziek en zang gemaakt met AI.<br>Persoonlijk samengesteld en gecontroleerd.</p><p>KVK: 42203449 · Btw-id: NL005580746B56</p><div><a href="/persoonlijk-lied-laten-maken">Persoonlijk lied laten maken</a><a href="/verjaardagslied-laten-maken">Verjaardagslied</a><a href="/liefdeslied-laten-maken">Liefdeslied</a><a href="/bruiloftslied-laten-maken">Bruiloftslied</a><a href="/jubileumlied-laten-maken">Jubileumlied</a><a href="/afscheidslied-collega-laten-maken">Afscheidslied voor collega</a><a href="/voorbeelden">Voorbeelden</a><a href="/zo-werkt-het">Werkwijze</a><a href="bestellen.html#bestelafspraken">Bestelafspraken</a><a href="bestellen.html#privacy">Privacy</a><a href="annuleren.html">Bestelling annuleren</a><button class="i2m-cookie-settings" type="button" data-cookie-settings>Cookievoorkeuren</button></div></div>
+  <div class="footer-top"><a class="brand-lockup" href="/" aria-label="Idea2Music — Jij het idee. Wij de muziek."><img src="assets/i2m-logo.png" width="1448" height="1086" alt=""></a><p>Een beetje van jou.<br>Een heel eigen lied.</p><a class="contact-email" href="/contact">Contact &amp; over ons</a></div>
+  <div class="footer-bottom"><p>Muziek en zang gemaakt met AI.<br>Persoonlijk samengesteld en gecontroleerd.</p><p>Idea2Music · Rotterdam<br>KVK: 42203449 · Btw-id: NL005580746B56</p><div><a href="/persoonlijk-lied-laten-maken">Persoonlijk lied laten maken</a><a href="/verjaardagslied-laten-maken">Verjaardagslied</a><a href="/liefdeslied-laten-maken">Liefdeslied</a><a href="/bruiloftslied-laten-maken">Bruiloftslied</a><a href="/jubileumlied-laten-maken">Jubileumlied</a><a href="/afscheidslied-collega-laten-maken">Afscheidslied voor collega</a><a href="/voorbeelden">Voorbeelden</a><a href="/zo-werkt-het">Werkwijze</a><a href="/bestellen#bestelafspraken">Bestelafspraken</a><a href="/bestellen#privacy">Privacy</a><a href="/annuleren">Koop ongedaan maken</a><button class="i2m-cookie-settings" type="button" data-cookie-settings>Cookievoorkeuren</button></div></div>
 </footer>
 </body>
 </html>

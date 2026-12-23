@@ -65,11 +65,11 @@ function merchantDestination(env) {
  return env.EBOEKHOUDEN_RESEND_API_KEY && /^[^\s@<>]+@[^\s@<>]+\.[^\s@<>]+$/.test(to) ? to : null;
 }
 async function enqueue(env,row,kind,to,subject,text) {
- const internalTo=kind==='merchant-paid'?merchantDestination(env):null;
- const dedicated=!!internalTo || (kind==='customer-paid' && !!env.EBOEKHOUDEN_RESEND_API_KEY);
+ const internalTo=/^merchant-(paid|cancel)$/.test(kind)?merchantDestination(env):null;
+ const dedicated=!!internalTo || (/^customer-(paid|cancel)$/.test(kind) && !!env.EBOEKHOUDEN_RESEND_API_KEY);
  const body=dedicated
   ? {from:IDEAMUSIC_SENDER,to:[internalTo||to],reply_to:IDEAMUSIC_ADDRESS,subject,text}
-  : {from:env.MAIL_FROM,to:[to],reply_to:'info@narrowvision.eu',subject,text};
+  : {from:env.MAIL_FROM,to:[to],reply_to:IDEAMUSIC_ADDRESS,subject,text};
  await env.ORDERS_DB.prepare('INSERT OR IGNORE INTO mail_outbox(id,order_id,body_json) VALUES(?,?,?)').bind(`${row.id}-${kind}`,row.id,JSON.stringify(body)).run();
 }
 async function flush(env,orderId) {
@@ -82,7 +82,7 @@ async function flush(env,orderId) {
   try {
    // Select transport from the persisted envelope, so retries use the
    // same sender and recipient even if production settings later change.
-   const dedicated=/(?:-merchant-paid|-customer-paid)$/.test(entry.id) && JSON.parse(entry.body_json).from===IDEAMUSIC_SENDER;
+   const dedicated=/(?:-merchant-paid|-customer-paid|-merchant-cancel|-customer-cancel)$/.test(entry.id) && JSON.parse(entry.body_json).from===IDEAMUSIC_SENDER;
    const key=dedicated?env.EBOEKHOUDEN_RESEND_API_KEY:env.RESEND_API_KEY;
    if(!key) throw fail(503,'Bevestiging wordt opnieuw aangeboden.');
    const response=await fetch('https://api.resend.com/emails',{method:'POST',headers:{Authorization:`Bearer ${key}`,'Content-Type':'application/json','Idempotency-Key':entry.id},body:entry.body_json,signal:AbortSignal.timeout(8000)});
@@ -99,11 +99,11 @@ async function notifyPaid(env,row) {
  const data=JSON.parse(row.payload_json), amount=euro(row.amount_cents), test=env.MOLLIE_API_KEY.startsWith('test_');
  const ref=`I2M-${row.id}`;
  const summary=Object.entries(fields).map(([key,spec])=>`${spec.label}: ${data[key] || 'Niet opgegeven'}`).join('\n\n');
- const contact=env.EBOEKHOUDEN_RESEND_API_KEY?IDEAMUSIC_ADDRESS:'info@narrowvision.eu';
+ const contact=IDEAMUSIC_ADDRESS;
  const company=`Idea2Music, handelsnaam van NarrowVision\nRhijnauwensingel 482, 3077 VM Rotterdam\nKVK 42203449 · Btw-id NL005580746B56\n${contact}`;
- const terms=`Uw bestelling betreft één persoonlijk, met AI gemaakt lied met songtekst, digitaal geleverd per e-mail. ${DELIVERY} U kunt vóór levering kosteloos annulering aanvragen via de website of ${contact}. Uw wettelijke bedenktijd bedraagt 14 dagen; voor digitale inhoud kan deze met uw instemming vervallen bij starten van downloaden of afspelen. Uw rechten bij een gebrekkig product blijven bestaan. Neem bij onjuiste uitspraak of een ander probleem contact op; wij zoeken een passende oplossing.`;
+ const terms=`Uw bestelling betreft één persoonlijk, met AI gemaakt lied met songtekst, digitaal geleverd per e-mail. ${DELIVERY} U kunt vóór levering kosteloos annulering aanvragen via de website of ${contact}. Voor consumenten loopt de wettelijke bedenktijd voor digitale inhoud tot en met 14 dagen na bevestiging van de koop, behoudens wettelijke uitzonderingen. Deze kan vervallen wanneer u na instemming en bevestiging zelf begint met downloaden of afspelen. U hoeft geen reden te geven voor een geldige herroeping. Bij een geldige herroeping betalen wij binnen 14 dagen na uw melding via dezelfde betaalwijze terug. Het lied wordt als MP3 en songtekst geleverd en is bedoeld voor privégebruik; neem vóór commerciële distributie contact met ons op. Uw rechten bij een gebrekkig product blijven bestaan. Neem bij onjuiste uitspraak of een ander probleem contact op; wij zoeken een passende oplossing.`;
  await enqueue(env,row,'merchant-paid','info@narrowvision.eu',`${test?'[TEST] ':''}Betaalde opdracht ${ref}`,`Bedrag: ${amount} inclusief btw\nMollie: ${row.payment_id}\n${row.cancellation_requested_at?'LET OP: annulering aangevraagd; niet produceren.\n':''}\n${summary}\n\nToestemming (${row.consent_version}): ${CONSENT}`);
- await enqueue(env,row,'customer-paid',data.email,`${test?'[TEST] ':''}Uw bestelling bij Idea2Music — ${ref}`,`Beste ${data.name},\n\n${test?'Dit is een testbestelling. Er is geen echte betaling uitgevoerd.\n\n':''}Wij hebben uw betaling van ${amount} inclusief btw ontvangen.\nBestelnummer: ${ref}\n\n${DELIVERY}\n\nUw ingevulde gegevens:\n${summary}\n\nBestelafspraken:\n${terms}\n\nU heeft vooraf ingestemd met:\n${CONSENT}\nToestemmingsversie: ${row.consent_version}\n\nAnnuleren: ga naar ${site(env)}/annuleren.html en vul het bestelnummer en het e-mailadres van uw bestelling in. U kunt ook antwoorden op deze e-mail. U ontvangt een bevestiging van uw verzoek. Een eventuele terugbetaling wordt afzonderlijk verwerkt.\n\n${company}`);
+ await enqueue(env,row,'customer-paid',data.email,`${test?'[TEST] ':''}Uw bestelling bij Idea2Music — ${ref}`,`Beste ${data.name},\n\n${test?'Dit is een testbestelling. Er is geen echte betaling uitgevoerd.\n\n':''}Wij hebben uw betaling van ${amount} inclusief btw ontvangen.\nBestelnummer: ${ref}\n\n${DELIVERY}\n\nUw ingevulde gegevens:\n${summary}\n\nBestelafspraken:\n${terms}\n\nU heeft vooraf ingestemd met:\n${CONSENT}\nToestemmingsversie: ${row.consent_version}\n\nKoop ongedaan maken: ga naar ${site(env)}/annuleren, vul uw bestelnummer en e-mailadres in en bevestig. U kunt ook antwoorden op deze e-mail of het modelformulier gebruiken: ${site(env)}/modelformulier-herroeping.txt. Model: Aan Idea2Music (NarrowVision), Rhijnauwensingel 482, 3077 VM Rotterdam, ${contact}. Hierbij herroep ik de overeenkomst voor [product/dienst], besteld/ontvangen op [datum]. Naam, adres, datum, handtekening (alleen op papier). U ontvangt een bevestiging van uw melding. Een eventuele terugbetaling wordt afzonderlijk verwerkt.\n\n${company}`);
  await flush(env,row.id);
 }
 async function syncPayment(env,row,payment) {
@@ -156,8 +156,10 @@ async function cancel(request,env) {
  if(!row||JSON.parse(row.payload_json).email.toLowerCase()!==email) return json({received:true});
  const when=new Date().toISOString();
  await env.ORDERS_DB.prepare('UPDATE orders SET cancellation_requested_at=COALESCE(cancellation_requested_at,?) WHERE id=?').bind(when,id).run();
- await enqueue(env,row,'merchant-cancel','info@narrowvision.eu',`Annuleringsverzoek I2M-${id}`,`Er is annulering aangevraagd voor I2M-${id}. Stop de productie en controleer levering/betaling en wettelijke rechten. Verwerk een eventuele terugbetaling in Mollie.\nKlant: ${email}\nOntvangen: ${when}`);
- await enqueue(env,row,'customer-cancel',email,`Ontvangst annuleringsverzoek I2M-${id}`,`Uw annuleringsverzoek voor I2M-${id} is ontvangen. Dit bericht bevestigt uw verzoek; een eventuele terugbetaling wordt afzonderlijk verwerkt. Wij nemen contact met u op.\n\nIdea2Music · info@narrowvision.eu`);
+ const recorded=await env.ORDERS_DB.prepare('SELECT cancellation_requested_at FROM orders WHERE id=?').bind(id).first();
+ const receiptTime=recorded?.cancellation_requested_at||when;
+ await enqueue(env,row,'merchant-cancel','info@narrowvision.eu',`Annuleringsverzoek I2M-${id}`,`Er is annulering aangevraagd voor I2M-${id}. Stop de productie en controleer levering/betaling en wettelijke rechten. Verwerk een eventuele terugbetaling in Mollie.\nKlant: ${email}\nOntvangen: ${receiptTime}`);
+ await enqueue(env,row,'customer-cancel',email,`Ontvangst annuleringsverzoek I2M-${id}`,`Uw melding dat u de koop van I2M-${id} ongedaan maakt, is ontvangen.\nDatum en tijd van ontvangst (UTC): ${receiptTime}\nDit is uw ontvangstbevestiging. Een eventuele terugbetaling wordt afzonderlijk verwerkt. Uw wettelijke rechten blijven gelden.\n\nIdea2Music · info@idea2music.nl`);
  await flush(env,id);
  return json({received:true});
 }
@@ -165,7 +167,7 @@ export async function onRequest({request,env,params}) {
  try {
   const path=Array.isArray(params.path)?params.path.join('/'):params.path;
   if(path==='config'&&request.method==='GET') { const checks=await readiness(env); return json({enabled:Object.values(checks).every(Boolean),test:env.MOLLIE_API_KEY?.startsWith('test_') || false,amountCents:priceAt(),checks}); }
-  if(!configured(env)) throw fail(503,'Online bestellen is nog niet beschikbaar. Neem contact op via info@narrowvision.eu.');
+  if(!configured(env)) throw fail(503,'Online bestellen is nog niet beschikbaar. Neem contact op via info@idea2music.nl.');
   if(request.method==='POST'&&path!=='webhook'&&request.headers.get('Origin')!==site(env)) throw fail(403,'Open het formulier via de website.');
   if(path==='checkout'&&request.method==='POST') return await checkout(request,env);
   if(path==='cancel'&&request.method==='POST') return await cancel(request,env);
@@ -195,6 +197,6 @@ export async function onRequest({request,env,params}) {
   throw fail(404,'Niet gevonden.');
  } catch(error) {
   // No provider responses, customer data or credentials in logs or public errors.
-  return json({message:error.status?error.message:'Dit lukt nu niet. Probeer opnieuw of mail info@narrowvision.eu.'},error.status||503);
+  return json({message:error.status?error.message:'Dit lukt nu niet. Probeer opnieuw of mail info@idea2music.nl.'},error.status||503);
  }
 }

@@ -109,6 +109,12 @@ test('paid purchase emails use the dedicated domain for two distinct recipients'
   const cancel=await x.call('cancel',{method:'POST',body:{orderId:x.identity.orderId,email:'customer@example.test'}});
   assert.equal(cancel.status,200);
   assert.equal(x.outgoing.length,4);
-  for(const entry of x.outgoing.slice(2)){assert.equal(entry.key,'Bearer fake');assert.equal(entry.payload.from,'Idea2Music <info@narrowvision.eu>');}
+  for(const entry of x.outgoing.slice(2)){assert.equal(entry.key,'Bearer dedicated');assert.equal(entry.payload.from,'Idea2Music <info@idea2music.nl>');assert.equal(entry.payload.reply_to,'info@idea2music.nl');}
+  const cancellation=x.outgoing.find(x=>x.id.endsWith('-customer-cancel'));
+  assert.deepEqual(cancellation.payload.to,['customer@example.test']);
+  assert.match(cancellation.payload.text,/Datum en tijd van ontvangst \(UTC\): \d{4}-\d{2}-\d{2}T/);
+  const merchantCancel=x.outgoing.find(x=>x.id.endsWith('-merchant-cancel'));
+  assert.deepEqual(merchantCancel.payload.to,['owner@example.test']);
+  assert.match(customer.payload.text,/modelformulier-herroeping\.txt/);
  }finally{x.close();}
 });

@@ -8,10 +8,11 @@ const source = readFileSync(new URL('../tracking.js', import.meta.url), 'utf8');
 function browser({ choice = null, pathname = '/' } = {}) {
   const local = new Map();
   const session = new Map();
-  if (choice) local.set('idea2music-meta-consent-v1', JSON.stringify({ choice, at: Date.now() }));
+  if (choice) local.set('idea2music-marketing-consent-v2', JSON.stringify({ choice, at: Date.now() }));
   const scripts = [];
   const before = { parentNode: { insertBefore(script) { scripts.push(script); } } };
   const document = {
+    head: {appendChild(script){scripts.push(script);}},
     readyState: 'loading',
     addEventListener() {},
     getElementsByTagName() { return [before]; },
@@ -45,11 +46,11 @@ test('refused marketing consent never loads the Meta script', () => {
 
 test('accepted consent loads Meta once and tracks a normal pageview', () => {
   const app = browser({ choice: 'yes' });
-  assert.equal(app.scripts.length, 1);
+  assert.equal(app.scripts.length, 2);
   assert.equal(app.scripts[0].src, 'https://connect.facebook.net/en_US/fbevents.js');
   assert.deepEqual(events(app.window).map(event => event[1]), ['autoConfig', '1189104470107229', 'PageView']);
   app.window.I2MTracking.trackInitiateCheckout(750);
-  assert.equal(app.scripts.length, 1);
+  assert.equal(app.scripts.length, 2);
   assert.ok(events(app.window).some(event => event[1] === 'InitiateCheckout'));
 });
 
@@ -101,8 +102,10 @@ test('cookie choices are equally available; refusal does not contact Meta', () =
   const actions = banner.children.at(-1);
   const [refuse, accept] = actions.children;
   assert.equal(refuse.textContent, 'Niet toestaan');
-  assert.equal(accept.textContent, 'Marketing toestaan');
+  assert.equal(accept.textContent, 'Marketing en statistiek toestaan');
   refuse.listeners.click();
   assert.equal(scripts.length, 0);
-  assert.equal(JSON.parse(local.get('idea2music-meta-consent-v1')).choice, 'no');
+  assert.equal(JSON.parse(local.get('idea2music-marketing-consent-v2')).choice, 'no');
 });
+
+ test('funnel events are limited to allowlisted labels and carry no story data',()=>{for(const choice of [null,'no','yes']){const app=browser({choice,pathname:'/bestellen'});app.window.I2MTracking.trackOrderStart();app.window.I2MTracking.trackOrderStart();app.window.I2MTracking.trackOrderStep(1);app.window.I2MTracking.trackOrderStep('private data');app.window.I2MTracking.trackListenSample();const tracked=events(app.window).filter(e=>e[0]==='trackCustom');if(choice==='yes'){assert.deepEqual(tracked.map(e=>e[1]),['OrderFormStarted','OrderStep1Completed','ListenSample']);assert.ok(tracked.every(e=>e[2]===undefined));}else assert.equal(tracked.length,0);}});

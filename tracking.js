@@ -108,9 +108,9 @@
     title.id = 'i2m-consent-title';
     title.textContent = 'Mogen we meten wat werkt?';
     const details = document.createElement('p');
-    details.textContent = 'Met jouw toestemming gebruiken we de Meta Pixel voor advertentiemeting en Metricool voor bezoekstatistieken van openbare pagina’s. We sturen geen ingevulde verhalen of contactgegevens naar deze diensten. Je kunt weigeren en toch gewoon bestellen.';
+    details.textContent = 'Met jouw toestemming gebruiken we de Meta Pixel voor advertentiemeting en het beluisteren van voorbeelden en de stappen in het bestelproces en Metricool voor bezoekstatistieken van openbare pagina’s. We sturen geen ingevulde verhalen of contactgegevens naar deze diensten. Je kunt weigeren en toch gewoon bestellen.';
     const privacy = document.createElement('a');
-    privacy.href = '/bestellen.html#privacy';
+    privacy.href = '/bestellen#privacy';
     privacy.textContent = 'Lees de privacyinformatie';
     privacy.className = 'i2m-cookie-privacy';
     const controls = document.createElement('div');
@@ -130,7 +130,19 @@
     document.body.append(panel);
   }
 
+  const funnelEvents = new Set();
+  function trackFunnel(event){
+    if(choice!=='yes'||isCancellation||isOrderStatus||funnelEvents.has(event))return;
+    if(!['ListenSample','OrderFormStarted','OrderStep1Completed','OrderStep2Completed','OrderStep3Completed'].includes(event))return;
+    enablePixel();
+    if(typeof window.fbq!=='function')return;
+    window.fbq('trackCustom',event);
+    funnelEvents.add(event);
+  }
   window.I2MTracking = Object.freeze({
+    trackListenSample(){trackFunnel('ListenSample');},
+    trackOrderStart(){trackFunnel('OrderFormStarted');},
+    trackOrderStep(step){if([1,2,3].includes(step))trackFunnel('OrderStep'+step+'Completed');},
     trackInitiateCheckout(amountCents) {
       if (choice !== 'yes' || amount(amountCents) === null) return;
       enablePixel();

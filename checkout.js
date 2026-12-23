@@ -43,7 +43,7 @@ const panels=stepDefinitions.map((step,index)=>{
   next.textContent=index===0?'Verder naar de muziek →':'Verder naar uw gegevens →';
   next.addEventListener('click',()=>{
    const {errors}=validateOrder(answers());
-   if(showErrors(errors,step.keys)){window.I2MTracking?.trackOrderStep(index+1);showStep(index+1);}
+   if(showErrors(errors,step.keys)){window.I2MTracking?.trackOrderStep?.(index+1);showStep(index+1);}
   });
   actions.append(next);
  }else actions.append(reviewButton);
@@ -118,7 +118,7 @@ document.getElementById('review-button').addEventListener('click',()=>{
   const detail=document.createElement('dd');detail.className='order-summary-content';detail.append(list);
   block.append(heading,editContainer,detail);dl.append(block);
  }
- window.I2MTracking?.trackOrderStep(3);
+ window.I2MTracking?.trackOrderStep?.(3);
  progress.forEach((item,i)=>{if(i===3)item.setAttribute('aria-current','step');else item.removeAttribute('aria-current');item.classList.toggle('is-complete',i<3);});
  questions.hidden=true;document.getElementById('review').hidden=false;
  heading.textContent='Controleer uw aanvraag';context.textContent='Klopt alles? Daarna gaat u veilig betalen via Mollie.';
@@ -127,7 +127,7 @@ document.getElementById('review-button').addEventListener('click',()=>{
 document.getElementById('edit-button').addEventListener('click',()=>{if(busy)return;questions.hidden=false;document.getElementById('review').hidden=true;showStep(0);});
 document.getElementById('new-attempt').addEventListener('click',()=>{if(busy)return;identity=null;submittedPayload=null;feedback.textContent='U kunt opnieuw afrekenen. Een eerdere geslaagde betaling kunt u terugvinden via de link van Mollie.';document.getElementById('new-attempt').hidden=true;});
 let started=false;
-form.addEventListener('input',event=>{dirty=true;if(!started){started=true;window.I2MTracking?.trackOrderStart();}if(event.target.name)syncChips(event.target.name);if(event.target.name){event.target.setAttribute('aria-invalid','false');const error=document.getElementById(`${event.target.name}-error`);if(error)error.textContent='';}if(event.target.tagName==='TEXTAREA'){event.target.style.height='auto';event.target.style.height=`${event.target.scrollHeight}px`;}});
+form.addEventListener('input',event=>{dirty=true;if(!started){started=true;window.I2MTracking?.trackOrderStart?.();}if(event.target.name)syncChips(event.target.name);if(event.target.name){event.target.setAttribute('aria-invalid','false');const error=document.getElementById(`${event.target.name}-error`);if(error)error.textContent='';}if(event.target.tagName==='TEXTAREA'){event.target.style.height='auto';event.target.style.height=`${event.target.scrollHeight}px`;}});
 window.addEventListener('beforeunload',event=>{if(dirty&&!navigating){event.preventDefault();event.returnValue='';}});
 form.addEventListener('submit',async event=>{
  event.preventDefault();if(busy||!config.enabled)return;

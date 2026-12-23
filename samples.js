@@ -4,7 +4,7 @@ const listened=new WeakSet();
 players.forEach(player=>{
  player.addEventListener('play',()=>{
   players.forEach(other=>{if(other!==player&&!other.paused)other.pause();});
-  if(!listened.has(player)){listened.add(player);window.I2MTracking?.trackListenSample();}
+  if(!listened.has(player)){listened.add(player);window.I2MTracking?.trackListenSample?.();}
  });
  player.addEventListener('error',()=>{
   if(player.nextElementSibling?.classList.contains('audio-feedback'))return;

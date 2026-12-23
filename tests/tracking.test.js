@@ -109,3 +109,10 @@ test('cookie choices are equally available; refusal does not contact Meta', () =
 });
 
  test('funnel events are limited to allowlisted labels and carry no story data',()=>{for(const choice of [null,'no','yes']){const app=browser({choice,pathname:'/bestellen'});app.window.I2MTracking.trackOrderStart();app.window.I2MTracking.trackOrderStart();app.window.I2MTracking.trackOrderStep(1);app.window.I2MTracking.trackOrderStep('private data');app.window.I2MTracking.trackListenSample();const tracked=events(app.window).filter(e=>e[0]==='trackCustom');if(choice==='yes'){assert.deepEqual(tracked.map(e=>e[1]),['OrderFormStarted','OrderStep1Completed','ListenSample']);assert.ok(tracked.every(e=>e[2]===undefined));}else assert.equal(tracked.length,0);}});
+test('new analytics functions never block checkout on an older browser-cached script',()=>{
+ const checkout=readFileSync(new URL('../checkout.js',import.meta.url),'utf8');
+ const samples=readFileSync(new URL('../samples.js',import.meta.url),'utf8');
+ for(const [text,method] of [[checkout,'trackOrderStart'],[checkout,'trackOrderStep'],[samples,'trackListenSample']]){
+  assert.ok(text.includes('?.'+method+'?.('));
+ }
+});

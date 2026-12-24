@@ -45,7 +45,7 @@ test('every billing field has a matching input and error message in the form',()
   assert.match(page,new RegExp(`name="${name}"`));
   assert.match(page,new RegExp(`id="${name}-error"`));
  }
- assert.match(page,/factuuradres, eventuele contact- en bedrijfsgegevens/);
+ assert.match(page,/factuuradres als dat nodig is of je dat kiest, eventuele contact- en bedrijfsgegevens/);
 });
 test('three-step checkout retains essential questions and no longer asks what to avoid',()=>{
  const page=readFileSync(new URL('../bestellen.html',import.meta.url),'utf8');
@@ -116,5 +116,34 @@ test('paid purchase emails use the dedicated domain for two distinct recipients'
   const merchantCancel=x.outgoing.find(x=>x.id.endsWith('-merchant-cancel'));
   assert.deepEqual(merchantCancel.payload.to,['owner@example.test']);
   assert.match(customer.payload.text,/modelformulier-herroeping\.txt/);
+ }finally{x.close();}
+});
+
+test('new domestic private checkout can omit street, number, postcode and town only',()=>{
+ const minimal={...answers,invoiceType:'private',billingStreet:'',billingNumber:'',billingPostalCode:'',billingCity:''};
+ assert.deepEqual(validateOrder(minimal).errors,{});
+ for(const change of [{invoiceType:'private_full'},{invoiceType:'business',company:'Test BV'},{billingCountry:'België'},{billingStreet:'Voorbeeldstraat'},{invoiceType:'bad'}]){
+  assert.ok(Object.keys(validateOrder({...minimal,...change}).errors).length>0);
+ }
+ assert.ok(validateOrder({...minimal,billingCountry:''}).errors.billingCountry);
+ assert.ok(validateOrder({...answers,invoiceType:'business'}).errors.company);
+ assert.ok(validateOrder({...answers,invoiceType:'private',company:'Test BV'}).errors.invoiceType);
+ assert.equal(Object.hasOwn(validateOrder(answers).values,'invoiceType'),false);
+});
+test('new minimal order keeps payment idempotency and informs customer of revision',async()=>{
+ const x=setup();try{
+  const fresh={...answers,invoiceType:'private',billingStreet:'',billingNumber:'',billingPostalCode:'',billingCity:''};
+  const body={...x.identity,amountCents:priceAt(),answers:fresh};
+  assert.equal((await x.call('checkout',{method:'POST',body})).status,200);
+  assert.equal((await x.call('checkout',{method:'POST',body})).status,200);
+  assert.equal(x.created,1);
+  const row=x.db.prepare('SELECT * FROM orders').get();
+  assert.equal(JSON.parse(row.payload_json).billingCity,'');
+  assert.equal(row.consent_version,'2026-12-24-v2');
+  x.payments.get('tr_payment1').status='paid';
+  assert.equal((await x.call('webhook',{method:'POST',body:'id=tr_payment1'})).status,200);
+  const customer=x.outgoing.find(x=>x.payload.subject.startsWith('[TEST] Uw bestelling'));
+  assert.ok(customer);assert.match(customer.payload.text,/gratis aanpassingsronde/);
+  assert.match(customer.payload.text,/feestdagen/);
  }finally{x.close();}
 });

@@ -1,4 +1,4 @@
-import {CONSENT_VERSION, CONSENT, DELIVERY, fields, priceAt, euro, validateOrder} from '../../lib/order-rules.js';
+import {CONSENT_VERSION, NEW_CONSENT_VERSION, REVISION, CONSENT, DELIVERY, fields, priceAt, euro, validateOrder} from '../../lib/order-rules.js';
 import {googleReviewDetails} from '../../lib/customer-reviews.js';
 import {maybeInvoicePaid} from '../../lib/ebookhouden.js';
 
@@ -40,21 +40,21 @@ async function limited(request,env,kind,max) {
  if(r.count>max) throw fail(429,'Te veel pogingen. Wacht een minuut en probeer opnieuw.');
 }
 async function readBody(request) {
- if(Number(request.headers.get('Content-Length')) > 24000) throw fail(413,'Uw verhaal is te lang.');
+ if(Number(request.headers.get('Content-Length')) > 24000) throw fail(413,'Je verhaal is te lang.');
  const reader=request.body?.getReader(); let text='',size=0; const decoder=new TextDecoder();
- if(!reader) throw fail(400,'Uw aanvraag is leeg.');
- while(true){const chunk=await reader.read();if(chunk.done)break;size+=chunk.value.length;if(size>24000){await reader.cancel();throw fail(413,'Uw verhaal is te lang.');}text+=decoder.decode(chunk.value,{stream:true});}text+=decoder.decode();
- try{return JSON.parse(text);}catch{throw fail(400,'Controleer uw gegevens en probeer opnieuw.');}
+ if(!reader) throw fail(400,'Je aanvraag is leeg.');
+ while(true){const chunk=await reader.read();if(chunk.done)break;size+=chunk.value.length;if(size>24000){await reader.cancel();throw fail(413,'Je verhaal is te lang.');}text+=decoder.decode(chunk.value,{stream:true});}text+=decoder.decode();
+ try{return JSON.parse(text);}catch{throw fail(400,'Controleer je gegevens en probeer opnieuw.');}
 }
 async function mollie(env,path,options={}) {
  const response=await fetch(`https://api.mollie.com/v2/${path}`,{...options,headers:{Authorization:`Bearer ${env.MOLLIE_API_KEY}`,'Content-Type':'application/json',...options.headers},signal:AbortSignal.timeout(9000)});
- if(!response.ok) throw fail(502,'Mollie is tijdelijk niet bereikbaar. Probeer opnieuw; uw bestelling wordt niet dubbel aangemaakt.');
+ if(!response.ok) throw fail(502,'Mollie is tijdelijk niet bereikbaar. Probeer opnieuw; je bestelling wordt niet dubbel aangemaakt.');
  return response.json();
 }
 async function authorize(request,env,id,token) {
- if(!validId(id)||!validToken(token)) throw fail(404,'Bestelling niet gevonden. Open de link uit uw bevestiging.');
+ if(!validId(id)||!validToken(token)) throw fail(404,'Bestelling niet gevonden. Open de link uit je bevestiging.');
  const row=await env.ORDERS_DB.prepare('SELECT * FROM orders WHERE id=? AND token_hash=?').bind(id,await sha(token)).first();
- if(!row) throw fail(404,'Bestelling niet gevonden. Open de link uit uw bevestiging.');
+ if(!row) throw fail(404,'Bestelling niet gevonden. Open de link uit je bevestiging.');
  return row;
 }
 function access(request) { return (request.headers.get('Authorization')||'').replace(/^Bearer /,''); }
@@ -98,12 +98,12 @@ async function flush(env,orderId) {
 async function notifyPaid(env,row) {
  const data=JSON.parse(row.payload_json), amount=euro(row.amount_cents), test=env.MOLLIE_API_KEY.startsWith('test_');
  const ref=`I2M-${row.id}`;
- const summary=Object.entries(fields).map(([key,spec])=>`${spec.label}: ${data[key] || 'Niet opgegeven'}`).join('\n\n');
+ const summary=(data.invoiceType?('Factuurtype: '+({private:'Particulier',private_full:'Particulier met factuuradres',business:'Zakelijk'}[data.invoiceType]||'Onbekend')+'\n\n'):'')+Object.entries(fields).map(([key,spec])=>`${spec.label}: ${data[key] || 'Niet opgegeven'}`).join('\n\n');
  const contact=IDEAMUSIC_ADDRESS;
  const company=`Idea2Music, handelsnaam van NarrowVision\nRhijnauwensingel 482, 3077 VM Rotterdam\nKVK 42203449 · Btw-id NL005580746B56\n${contact}`;
- const terms=`Uw bestelling betreft één persoonlijk, met AI gemaakt lied met songtekst, digitaal geleverd per e-mail. ${DELIVERY} U kunt vóór levering kosteloos annulering aanvragen via de website of ${contact}. Voor consumenten loopt de wettelijke bedenktijd voor digitale inhoud tot en met 14 dagen na bevestiging van de koop, behoudens wettelijke uitzonderingen. Deze kan vervallen wanneer u na instemming en bevestiging zelf begint met downloaden of afspelen. U hoeft geen reden te geven voor een geldige herroeping. Bij een geldige herroeping betalen wij binnen 14 dagen na uw melding via dezelfde betaalwijze terug. Het lied wordt als MP3 en songtekst geleverd en is bedoeld voor privégebruik; neem vóór commerciële distributie contact met ons op. Uw rechten bij een gebrekkig product blijven bestaan. Neem bij onjuiste uitspraak of een ander probleem contact op; wij zoeken een passende oplossing.`;
+ const terms=`Je bestelling betreft één persoonlijk, met AI gemaakt lied met songtekst, digitaal geleverd per e-mail. ${DELIVERY} Je kunt vóór levering kosteloos annulering aanvragen via de website of ${contact}. Voor consumenten loopt de wettelijke bedenktijd voor digitale inhoud tot en met 14 dagen na bevestiging van de koop, behoudens wettelijke uitzonderingen. Deze kan vervallen wanneer je na instemming en bevestiging zelf begint met downloaden of afspelen. Je hoeft geen reden te geven voor een geldige herroeping. Bij een geldige herroeping betalen wij binnen 14 dagen na je melding via dezelfde betaalwijze terug. Het lied wordt als MP3 en songtekst geleverd en is bedoeld voor privégebruik; neem vóór commerciële distributie contact met ons op. Je rechten bij een gebrekkig product blijven bestaan. Neem bij onjuiste uitspraak of een ander probleem contact op; wij zoeken een passende oplossing.${row.consent_version===NEW_CONSENT_VERSION?' ' +REVISION:''}`;
  await enqueue(env,row,'merchant-paid','info@narrowvision.eu',`${test?'[TEST] ':''}Betaalde opdracht ${ref}`,`Bedrag: ${amount} inclusief btw\nMollie: ${row.payment_id}\n${row.cancellation_requested_at?'LET OP: annulering aangevraagd; niet produceren.\n':''}\n${summary}\n\nToestemming (${row.consent_version}): ${CONSENT}`);
- await enqueue(env,row,'customer-paid',data.email,`${test?'[TEST] ':''}Uw bestelling bij Idea2Music — ${ref}`,`Beste ${data.name},\n\n${test?'Dit is een testbestelling. Er is geen echte betaling uitgevoerd.\n\n':''}Wij hebben uw betaling van ${amount} inclusief btw ontvangen.\nBestelnummer: ${ref}\n\n${DELIVERY}\n\nUw ingevulde gegevens:\n${summary}\n\nBestelafspraken:\n${terms}\n\nU heeft vooraf ingestemd met:\n${CONSENT}\nToestemmingsversie: ${row.consent_version}\n\nKoop ongedaan maken: ga naar ${site(env)}/annuleren, vul uw bestelnummer en e-mailadres in en bevestig. U kunt ook antwoorden op deze e-mail of het modelformulier gebruiken: ${site(env)}/modelformulier-herroeping.txt. Model: Aan Idea2Music (NarrowVision), Rhijnauwensingel 482, 3077 VM Rotterdam, ${contact}. Hierbij herroep ik de overeenkomst voor [product/dienst], besteld/ontvangen op [datum]. Naam, adres, datum, handtekening (alleen op papier). U ontvangt een bevestiging van uw melding. Een eventuele terugbetaling wordt afzonderlijk verwerkt.\n\n${company}`);
+ await enqueue(env,row,'customer-paid',data.email,`${test?'[TEST] ':''}Uw bestelling bij Idea2Music — ${ref}`,`Beste ${data.name},\n\n${test?'Dit is een testbestelling. Er is geen echte betaling uitgevoerd.\n\n':''}Wij hebben je betaling van ${amount} inclusief btw ontvangen.\nBestelnummer: ${ref}\n\n${DELIVERY}\n\nJe ingevulde gegevens:\n${summary}\n\nBestelafspraken:\n${terms}\n\nJe hebt vooraf ingestemd met:\n${CONSENT}\nToestemmingsversie: ${row.consent_version}\n\nKoop ongedaan maken: ga naar ${site(env)}/annuleren, vul uw bestelnummer en e-mailadres in en bevestig. Je kunt ook antwoorden op deze e-mail of het modelformulier gebruiken: ${site(env)}/modelformulier-herroeping.txt. Model: Aan Idea2Music (NarrowVision), Rhijnauwensingel 482, 3077 VM Rotterdam, ${contact}. Hierbij herroep ik de overeenkomst voor [product/dienst], besteld/ontvangen op [datum]. Naam, adres, datum, handtekening (alleen op papier). Je ontvangt een bevestiging van je melding. Een eventuele terugbetaling wordt afzonderlijk verwerkt.\n\n${company}`);
  await flush(env,row.id);
 }
 async function syncPayment(env,row,payment) {
@@ -130,8 +130,8 @@ async function checkout(request,env) {
  if(row && (row.token_hash!==tokenHash||row.payload_hash!==payloadHash)) throw fail(409,'De gegevens zijn gewijzigd. Start een nieuwe bestelling.');
  if(!row) {
   const quotedPrice=priceAt();
-  if(body.amountCents!==quotedPrice) throw fail(409,'De actieprijs is gewijzigd. Herlaad de pagina om de actuele prijs te zien.');
-  await env.ORDERS_DB.prepare('INSERT OR IGNORE INTO orders(id,token_hash,payload_hash,payload_json,amount_cents,created_at,consent_version) VALUES(?,?,?,?,?,?,?)').bind(body.orderId,tokenHash,payloadHash,payload,quotedPrice,new Date().toISOString(),CONSENT_VERSION).run();
+  if(body.amountCents!==quotedPrice) throw fail(409,'De prijs is gewijzigd. Herlaad de pagina om de actuele prijs te zien.');
+  await env.ORDERS_DB.prepare('INSERT OR IGNORE INTO orders(id,token_hash,payload_hash,payload_json,amount_cents,created_at,consent_version) VALUES(?,?,?,?,?,?,?)').bind(body.orderId,tokenHash,payloadHash,payload,quotedPrice,new Date().toISOString(),values.invoiceType?NEW_CONSENT_VERSION:CONSENT_VERSION).run();
   row=await authorize(request,env,body.orderId,body.token);
   if(row.payload_hash!==payloadHash) throw fail(409,'De gegevens zijn gewijzigd. Start een nieuwe bestelling.');
  }

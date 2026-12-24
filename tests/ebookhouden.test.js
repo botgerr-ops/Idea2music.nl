@@ -226,3 +226,41 @@ for(const delivery of ['accepted','resend-error','untrusted-pdf-host']) {
   }finally{x.close();}
  });
 }
+
+test('domestic simplified invoice omits address without invented data or a duplicate invoice',async()=>{
+ const x=fixture();let sent=0,relations=0;
+ x.row.amount_cents=1500;
+ x.row.payload_json=JSON.stringify({name:'Test Klant',email:'test@example.test',invoiceType:'private',billingCountry:'Nederland',billingStreet:'',billingNumber:'',billingPostalCode:'',billingCity:'',company:'',vatNumber:''});
+ globalThis.fetch=async(url,options={})=>{
+  if(String(url).endsWith('/v1/session'))return Response.json({token:'session'});
+  if(String(url).includes('/v1/invoicetemplate?'))return Response.json({items:[{id:123,name:'Idea2Music',active:true}]});
+  if(String(url).includes('/v1/ledger?'))return Response.json({items:[{id:456,code:'8050'}]});
+  if(String(url).includes('/v1/relation?'))return Response.json({items:[]});
+  if(String(url).endsWith('/v1/relation')){
+   relations++;
+   const relation=JSON.parse(options.body);assert.equal(relation.type,'P');assert.equal(relation.country,'NL');
+   for(const key of ['address','postalCode','city'])assert.equal(Object.hasOwn(relation,key),false);
+   return Response.json({id:10});
+  }
+  if(String(url).endsWith('/v1/invoice')){
+   sent++;const invoice=JSON.parse(options.body);assert.equal(invoice.items[0].pricePerUnit,15);assert.equal(invoice.items[0].vatCode,'HOOG_VERK_21');
+   return Response.json({id:22,invoiceNumber:'I2M-001'});
+  }
+  throw Error('Unexpected request');
+ };
+ try{
+  await maybeInvoicePaid(x.env,x.row);await maybeInvoicePaid(x.env,x.row);
+  assert.equal(relations,1);assert.equal(sent,1);
+  assert.equal(x.db.prepare('SELECT state FROM invoice_outbox').get().state,'sent');
+ }finally{x.close();}
+});
+test('missing full invoice or non-Dutch address still fails closed',async()=>{
+ for(const data of [{invoiceType:'private_full',billingCountry:'Nederland'},{invoiceType:'business',company:'Test BV',billingCountry:'Nederland'},{invoiceType:'private',billingCountry:'België'}]){
+  const x=fixture();try{
+   x.row.payload_json=JSON.stringify({name:'Test Klant',email:'test@example.test',...data});
+   globalThis.fetch=async()=>{throw Error('must not call accounting API without address');};
+   await maybeInvoicePaid(x.env,x.row);
+   assert.equal(x.db.prepare('SELECT error_code FROM invoice_outbox').get().error_code,'ebookhouden_billing_missing');
+  }finally{x.close();}
+ }
+});

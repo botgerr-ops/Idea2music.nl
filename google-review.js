@@ -39,7 +39,7 @@ export function offerGoogleReview(available,identity){
    status.textContent='Kies in het venster van Google of u een uitnodiging wilt ontvangen.';
   } catch {
    script?.remove();
-   status.textContent='Google Klantenreviews is nu niet beschikbaar. Uw bestelling is ongewijzigd.';
+   status.textContent='Google Klantenreviews is nu niet beschikbaar. Je bestelling is ongewijzigd.';
    button.disabled=false;
   } finally {delete window.idea2musicRenderGoogleReview;}
  });
